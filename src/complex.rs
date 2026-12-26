@@ -21,7 +21,12 @@ impl SimplicialComplex {
         }
 
         let simplices: Vec<Vec<usize>> = all.into_iter().collect();
-        let dimension = simplices.iter().map(|s| s.len()).max().unwrap_or(1).saturating_sub(1);
+        let dimension = simplices
+            .iter()
+            .map(|s| s.len())
+            .max()
+            .unwrap_or(1)
+            .saturating_sub(1);
         let n_vertices = simplices
             .iter()
             .flat_map(|s| s.iter().copied())
@@ -39,10 +44,7 @@ impl SimplicialComplex {
     /// Get simplices of a specific dimension.
     /// Dimension d means simplices with d+1 vertices.
     pub fn simplices_of_dimension(&self, d: usize) -> Vec<&Vec<usize>> {
-        self.simplices
-            .iter()
-            .filter(|s| s.len() == d + 1)
-            .collect()
+        self.simplices.iter().filter(|s| s.len() == d + 1).collect()
     }
 
     /// Compute the boundary matrix for dimension d.

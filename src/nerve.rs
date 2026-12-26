@@ -57,10 +57,7 @@ impl NerveConstruction {
             for j in (i + 1)..n {
                 for k in (j + 1)..n {
                     for l in (k + 1)..n {
-                        let ijk = intersection(
-                            &intersection(&covers[i], &covers[j]),
-                            &covers[k],
-                        );
+                        let ijk = intersection(&intersection(&covers[i], &covers[j]), &covers[k]);
                         if !ijk.is_empty() && has_intersection(&ijk, &covers[l]) {
                             simplices.push(vec![i, j, k, l]);
                         }
@@ -76,10 +73,7 @@ impl NerveConstruction {
     /// Build covers from a point cloud using ball neighborhoods.
     ///
     /// Creates one cover per point, including all neighbors within radius `r`.
-    pub fn from_ball_cover(
-        data: &[Vec<f64>],
-        r: f64,
-    ) -> Result<Self, TopologyError> {
+    pub fn from_ball_cover(data: &[Vec<f64>], r: f64) -> Result<Self, TopologyError> {
         if data.is_empty() {
             return Err(TopologyError::EmptyData);
         }
@@ -191,9 +185,7 @@ mod tests {
 
     #[test]
     fn test_nerve_ball_cover() {
-        let data: Vec<Vec<f64>> = (0..10)
-            .map(|i| vec![i as f64])
-            .collect();
+        let data: Vec<Vec<f64>> = (0..10).map(|i| vec![i as f64]).collect();
         let nerve = NerveConstruction::from_ball_cover(&data, 1.5).unwrap();
         assert!(nerve.covers.len() == 10);
         assert!(nerve.nerve.simplices.len() > 10);

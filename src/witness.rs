@@ -24,7 +24,8 @@ impl WitnessComplex {
         k: usize,
         max_dimension: usize,
     ) -> Result<Self, TopologyError> {
-        let selector = LandmarkSelector::select(data, n_landmarks, crate::landmark::SelectionMethod::MaxMin)?;
+        let selector =
+            LandmarkSelector::select(data, n_landmarks, crate::landmark::SelectionMethod::MaxMin)?;
         Self::build_with_landmarks(data, &selector.landmarks, k, max_dimension)
     }
 
@@ -46,7 +47,8 @@ impl WitnessComplex {
         }
         let effective_k = k.min(landmarks.len());
 
-        let mut simplex_set: std::collections::BTreeSet<Vec<usize>> = std::collections::BTreeSet::new();
+        let mut simplex_set: std::collections::BTreeSet<Vec<usize>> =
+            std::collections::BTreeSet::new();
 
         // Add vertices
         for i in 0..landmarks.len() {

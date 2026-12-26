@@ -118,28 +118,56 @@ mod tests {
     fn test_betti_single_point() {
         let sc = SimplicialComplex::new(vec![vec![0]]);
         let betti = TopologyExtractor::betti_numbers(&sc);
-        assert_eq!(betti, BettiNumbers { b0: 1, b1: 0, b2: 0 });
+        assert_eq!(
+            betti,
+            BettiNumbers {
+                b0: 1,
+                b1: 0,
+                b2: 0
+            }
+        );
     }
 
     #[test]
     fn test_betti_two_disconnected_points() {
         let sc = SimplicialComplex::new(vec![vec![0], vec![1]]);
         let betti = TopologyExtractor::betti_numbers(&sc);
-        assert_eq!(betti, BettiNumbers { b0: 2, b1: 0, b2: 0 });
+        assert_eq!(
+            betti,
+            BettiNumbers {
+                b0: 2,
+                b1: 0,
+                b2: 0
+            }
+        );
     }
 
     #[test]
     fn test_betti_line_segment() {
         let sc = SimplicialComplex::new(vec![vec![0, 1]]);
         let betti = TopologyExtractor::betti_numbers(&sc);
-        assert_eq!(betti, BettiNumbers { b0: 1, b1: 0, b2: 0 });
+        assert_eq!(
+            betti,
+            BettiNumbers {
+                b0: 1,
+                b1: 0,
+                b2: 0
+            }
+        );
     }
 
     #[test]
     fn test_betti_triangle_solid() {
         let sc = SimplicialComplex::new(vec![vec![0, 1, 2]]);
         let betti = TopologyExtractor::betti_numbers(&sc);
-        assert_eq!(betti, BettiNumbers { b0: 1, b1: 0, b2: 0 });
+        assert_eq!(
+            betti,
+            BettiNumbers {
+                b0: 1,
+                b1: 0,
+                b2: 0
+            }
+        );
     }
 
     #[test]
@@ -147,7 +175,14 @@ mod tests {
         // Three edges forming a cycle — has β₁ = 1
         let sc = SimplicialComplex::new(vec![vec![0, 1], vec![1, 2], vec![0, 2]]);
         let betti = TopologyExtractor::betti_numbers(&sc);
-        assert_eq!(betti, BettiNumbers { b0: 1, b1: 1, b2: 0 });
+        assert_eq!(
+            betti,
+            BettiNumbers {
+                b0: 1,
+                b1: 1,
+                b2: 0
+            }
+        );
     }
 
     #[test]
@@ -155,7 +190,14 @@ mod tests {
         // Solid tetrahedron — contractible
         let sc = SimplicialComplex::new(vec![vec![0, 1, 2, 3]]);
         let betti = TopologyExtractor::betti_numbers(&sc);
-        assert_eq!(betti, BettiNumbers { b0: 1, b1: 0, b2: 0 });
+        assert_eq!(
+            betti,
+            BettiNumbers {
+                b0: 1,
+                b1: 0,
+                b2: 0
+            }
+        );
     }
 
     #[test]
@@ -169,18 +211,33 @@ mod tests {
         ]);
         let betti = TopologyExtractor::betti_numbers(&sc);
         // Hollow tetrahedron is homeomorphic to S²: β₀=1, β₁=0, β₂=1
-        assert_eq!(betti, BettiNumbers { b0: 1, b1: 0, b2: 1 });
+        assert_eq!(
+            betti,
+            BettiNumbers {
+                b0: 1,
+                b1: 0,
+                b2: 1
+            }
+        );
     }
 
     #[test]
     fn test_euler_from_betti() {
-        let betti = BettiNumbers { b0: 1, b1: 1, b2: 0 };
+        let betti = BettiNumbers {
+            b0: 1,
+            b1: 1,
+            b2: 0,
+        };
         assert_eq!(TopologyExtractor::euler_from_betti(&betti), 0);
     }
 
     #[test]
     fn test_euler_sphere() {
-        let betti = BettiNumbers { b0: 1, b1: 0, b2: 1 };
+        let betti = BettiNumbers {
+            b0: 1,
+            b1: 0,
+            b2: 1,
+        };
         assert_eq!(TopologyExtractor::euler_from_betti(&betti), 2);
     }
 
