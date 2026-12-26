@@ -40,14 +40,11 @@ impl LandmarkSelector {
             });
         }
 
-        let dim = data[0].len();
-        for p in data.iter() {
-            if p.len() != dim {
-                return Err(TopologyError::DimensionMismatch {
-                    expected: dim,
-                    got: p.len(),
-                });
-            }
+        check_points(data, data[0].len())?;
+        if method == SelectionMethod::Density && data.len() > MAX_QUADRATIC_POINTS {
+            return Err(TopologyError::InvalidParameter(format!(
+                "Density compares every pair: at most {MAX_QUADRATIC_POINTS} points"
+            )));
         }
 
         let indices = match method {
@@ -61,7 +58,28 @@ impl LandmarkSelector {
     }
 }
 
-fn euclidean_dist(a: &[f64], b: &[f64]) -> f64 {
+/// Most points for the steps that compare every point with every other.
+pub(crate) const MAX_QUADRATIC_POINTS: usize = 5_000;
+
+/// Every point needs `dim` finite coordinates, small enough to square.
+pub(crate) fn check_points(points: &[Vec<f64>], dim: usize) -> Result<(), TopologyError> {
+    for p in points {
+        if p.len() != dim {
+            return Err(TopologyError::DimensionMismatch {
+                expected: dim,
+                got: p.len(),
+            });
+        }
+        if !p.iter().all(|x| x.abs() <= 1e150) {
+            return Err(TopologyError::InvalidParameter(
+                "coordinates must be finite and no larger than 1e150".into(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn euclidean_dist(a: &[f64], b: &[f64]) -> f64 {
     a.iter()
         .zip(b.iter())
         .map(|(x, y)| (x - y) * (x - y))
@@ -89,8 +107,10 @@ fn select_random(data: &[Vec<f64>], k: usize) -> Vec<usize> {
 fn select_maxmin(data: &[Vec<f64>], k: usize) -> Vec<usize> {
     let n = data.len();
     let mut result = Vec::with_capacity(k);
+    let mut chosen = vec![false; n];
     // Start with the first point
     result.push(0);
+    chosen[0] = true;
     // min_dist[i] = distance from data[i] to nearest landmark so far
     let mut min_dist: Vec<f64> = (0..n).map(|i| euclidean_dist(&data[i], &data[0])).collect();
 
@@ -99,10 +119,11 @@ fn select_maxmin(data: &[Vec<f64>], k: usize) -> Vec<usize> {
         let (farthest, _) = min_dist
             .iter()
             .enumerate()
-            .filter(|(i, _)| !result.contains(i))
+            .filter(|&(i, _)| !chosen[i])
             .max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal))
             .unwrap();
         result.push(farthest);
+        chosen[farthest] = true;
         // Update minimum distances
         for i in 0..n {
             let d = euclidean_dist(&data[i], &data[farthest]);
@@ -134,7 +155,7 @@ fn select_density(data: &[Vec<f64>], k: usize) -> Vec<usize> {
 
     // Normalize densities for weighted selection
     let total: f64 = density.iter().sum();
-    if total == 0.0 {
+    if !(total > 0.0 && total.is_finite()) {
         // Fall back to uniform random
         return select_random(data, k);
     }

@@ -1,9 +1,20 @@
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::error::TopologyError;
-use crate::landmark::LandmarkSelector;
+use crate::landmark::{check_points, euclidean_dist, LandmarkSelector};
 
-/// A witness complex built from landmark and witness points.
+/// Most simplices a complex built here may hold.
+const MAX_SIMPLICES: usize = 200_000;
+/// Most subsets generated in one build, repeats included.
+const MAX_WORK: u64 = 5_000_000;
+
+/// A complex on landmark points, built from witness points.
+///
+/// A set of landmarks is a simplex when they are all among the `k` nearest
+/// landmarks of one witness. This is a simpler rule than the witness condition
+/// of de Silva and Carlsson.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WitnessComplex {
     pub landmarks: Vec<Vec<f64>>,
@@ -45,15 +56,24 @@ impl WitnessComplex {
         if k == 0 {
             return Err(TopologyError::InvalidParameter("k must be > 0".into()));
         }
+        check_points(data, data[0].len())?;
+        check_points(landmarks, data[0].len())?;
         let effective_k = k.min(landmarks.len());
-
-        let mut simplex_set: std::collections::BTreeSet<Vec<usize>> =
-            std::collections::BTreeSet::new();
-
-        // Add vertices
-        for i in 0..landmarks.len() {
-            simplex_set.insert(vec![i]);
+        let too_large = || {
+            TopologyError::InvalidParameter(
+                "complex too large: lower k, max_dimension or the data size".into(),
+            )
+        };
+        if landmarks.len() > MAX_SIMPLICES {
+            return Err(too_large());
         }
+
+        // Every landmark is a vertex.
+        let mut simplex_set: BTreeSet<Vec<usize>> = (0..landmarks.len()).map(|i| vec![i]).collect();
+        let mut seen: BTreeSet<Vec<usize>> = BTreeSet::new();
+        let max_size = max_dimension.saturating_add(1).min(effective_k);
+        let per_set = subsets_up_to(effective_k, max_size);
+        let mut work = 0u64;
 
         // For each witness, find k nearest landmarks and add simplices
         for witness in data {
@@ -62,12 +82,23 @@ impl WitnessComplex {
                 .enumerate()
                 .map(|(i, lm)| (i, euclidean_dist(witness, lm)))
                 .collect();
-            dists.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+            dists.sort_by(|a, b| a.1.total_cmp(&b.1));
 
-            let nearest: Vec<usize> = dists[..effective_k].iter().map(|(i, _)| *i).collect();
+            let mut nearest: Vec<usize> = dists[..effective_k].iter().map(|(i, _)| *i).collect();
+            nearest.sort_unstable();
+            if max_size < 2 || !seen.insert(nearest.clone()) {
+                continue;
+            }
+            work = work.saturating_add(per_set);
+            if work > MAX_WORK {
+                return Err(too_large());
+            }
 
-            // Add all subsets of size 1..=max_dimension+1
-            add_subsets(&nearest, max_dimension, &mut simplex_set);
+            // Add all subsets of size 2..=max_size
+            add_subsets(&nearest, max_size, &mut simplex_set);
+            if simplex_set.len() > MAX_SIMPLICES {
+                return Err(too_large());
+            }
         }
 
         let simplices: Vec<Vec<usize>> = simplex_set.into_iter().collect();
@@ -93,25 +124,23 @@ impl WitnessComplex {
     }
 }
 
-fn euclidean_dist(a: &[f64], b: &[f64]) -> f64 {
-    a.iter()
-        .zip(b.iter())
-        .map(|(x, y)| (x - y) * (x - y))
-        .sum::<f64>()
-        .sqrt()
+/// Number of subsets of 2..=`max_size` items out of `n`, saturating.
+fn subsets_up_to(n: usize, max_size: usize) -> u64 {
+    let (mut choose, mut total) = (1u64, 0u64);
+    for size in 1..=max_size {
+        choose = choose.saturating_mul((n - size + 1) as u64) / size as u64;
+        if size >= 2 {
+            total = total.saturating_add(choose);
+        }
+        if total > MAX_WORK {
+            break;
+        }
+    }
+    total
 }
 
-/// Add all subsets of `vertices` of size 2..=max_dim+1 to the simplex set.
-fn add_subsets(
-    vertices: &[usize],
-    max_dim: usize,
-    set: &mut std::collections::BTreeSet<Vec<usize>>,
-) {
-    let n = vertices.len();
-    if n < 2 {
-        return;
-    }
-    let max_size = (max_dim + 1).min(n);
+/// Add all subsets of `vertices` of size 2..=`max_size` to the simplex set.
+fn add_subsets(vertices: &[usize], max_size: usize, set: &mut BTreeSet<Vec<usize>>) {
     for size in 2..=max_size {
         // Generate all combinations of given size
         let mut combo: Vec<usize> = Vec::new();
@@ -124,7 +153,7 @@ fn generate_combinations(
     size: usize,
     start: usize,
     current: &mut Vec<usize>,
-    set: &mut std::collections::BTreeSet<Vec<usize>>,
+    set: &mut BTreeSet<Vec<usize>>,
 ) {
     if current.len() == size {
         let mut sorted = current.clone();

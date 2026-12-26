@@ -1,11 +1,11 @@
 //! # witness-topology
 //!
-//! Witness complex construction for agent shape reconstruction from samples.
+//! Landmark complexes of point clouds, and their Betti numbers.
 //!
-//! Given a sparse set of landmark points from agent state space, the witness
-//! complex reconstructs the topology by finding which landmarks are "witnessed"
-//! by nearby data points. This lets us reconstruct the shape of agent behavior
-//! from samples.
+//! Pick a few landmark points. Each data point (a witness) joins its `k`
+//! nearest landmarks into a simplex. This is a simpler rule than the witness
+//! condition of de Silva and Carlsson, and no guarantee is given that the
+//! result has the shape of the data.
 //!
 //! # Modules
 //!
@@ -35,8 +35,9 @@
 //! let wc = WitnessComplex::build(&data, 20, 3, 2).unwrap();
 //!
 //! // Extract topology
-//! let sc = SimplicialComplex::new(wc.simplices);
-//! let betti = TopologyExtractor::betti_numbers(&sc);
+//! let sc = SimplicialComplex::new(wc.simplices).unwrap();
+//! let betti = TopologyExtractor::betti_numbers(&sc).unwrap();
+//! assert_eq!((betti.b0, betti.b1), (1, 1));
 //! println!("Betti numbers: β₀={}, β₁={}, β₂={}", betti.b0, betti.b1, betti.b2);
 //! ```
 
@@ -53,3 +54,7 @@ pub use landmark::{LandmarkSelector, SelectionMethod};
 pub use nerve::NerveConstruction;
 pub use topology::{BettiNumbers, TopologyExtractor};
 pub use witness::WitnessComplex;
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;
