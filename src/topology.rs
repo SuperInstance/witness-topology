@@ -1,6 +1,9 @@
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::{Deserialize, Serialize};
 
 use crate::complex::SimplicialComplex;
+use crate::error::TopologyError;
 
 /// Betti numbers of a topological space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,44 +19,22 @@ pub struct BettiNumbers {
 /// Extracts topological invariants from a simplicial complex.
 pub struct TopologyExtractor;
 
+/// Most row operations in one reduction.
+const MAX_REDUCTION_WORK: usize = 20_000_000;
+
 impl TopologyExtractor {
     /// Compute Betti numbers via boundary matrix reduction (mod 2).
-    pub fn betti_numbers(complex: &SimplicialComplex) -> BettiNumbers {
-        let dim = complex.dimension;
-
-        let b0 = if dim == 0 {
-            // Number of connected components = number of vertices
-            complex.simplices_of_dimension(0).len()
-        } else {
-            // β₀ = dim(ker ∂₀) = n_vertices - rank(∂₁)
-            // But for computing via reduction: β₀ = n_vertices - rank(∂₁)
-            let n_verts = complex.simplices_of_dimension(0).len();
-            let bm1 = complex.boundary_matrix(1);
-            let rank1 = compute_rank(&bm1);
-            n_verts.saturating_sub(rank1)
-        };
-
-        let b1 = if dim >= 1 {
-            // β₁ = dim(ker ∂₁) - rank(∂₂) = (n₁ - rank(∂₁)) - rank(∂₂)
-            let n1 = complex.simplices_of_dimension(1).len();
-            let rank1 = compute_rank(&complex.boundary_matrix(1));
-            let rank2 = compute_rank(&complex.boundary_matrix(2));
-            n1.saturating_sub(rank1).saturating_sub(rank2)
-        } else {
-            0
-        };
-
-        let b2 = if dim >= 2 {
-            // β₂ = dim(ker ∂₂) - rank(∂₃)
-            let n2 = complex.simplices_of_dimension(2).len();
-            let rank2 = compute_rank(&complex.boundary_matrix(2));
-            let rank3 = compute_rank(&complex.boundary_matrix(3));
-            n2.saturating_sub(rank2).saturating_sub(rank3)
-        } else {
-            0
-        };
-
-        BettiNumbers { b0, b1, b2 }
+    pub fn betti_numbers(complex: &SimplicialComplex) -> Result<BettiNumbers, TopologyError> {
+        let n = |d| complex.simplices_of_dimension(d).len();
+        let rank1 = boundary_rank(complex, 1)?;
+        let rank2 = boundary_rank(complex, 2)?;
+        let rank3 = boundary_rank(complex, 3)?;
+        // β_d = dim ker ∂_d - rank ∂_{d+1}
+        Ok(BettiNumbers {
+            b0: n(0).saturating_sub(rank1),
+            b1: n(1).saturating_sub(rank1).saturating_sub(rank2),
+            b2: n(2).saturating_sub(rank2).saturating_sub(rank3),
+        })
     }
 
     /// Compute the Euler characteristic from Betti numbers.
@@ -62,7 +43,52 @@ impl TopologyExtractor {
     }
 }
 
-/// Compute the rank of a binary matrix via Gaussian elimination (mod 2).
+/// Rank mod 2 of the boundary map from `d`-simplices, by sparse column
+/// reduction. Fails if a face is missing or a simplex is not sorted.
+fn boundary_rank(complex: &SimplicialComplex, d: usize) -> Result<usize, TopologyError> {
+    let broken = || TopologyError::InvalidParameter("complex is not closed under faces".into());
+    let faces: BTreeMap<&[usize], usize> = complex
+        .simplices_of_dimension(d - 1)
+        .into_iter()
+        .enumerate()
+        .map(|(i, s)| (s.as_slice(), i))
+        .collect();
+    // Reduced columns, keyed by their largest row.
+    let mut pivots: BTreeMap<usize, BTreeSet<usize>> = BTreeMap::new();
+    let mut work = 0usize;
+    for simplex in complex.simplices_of_dimension(d) {
+        if !simplex.windows(2).all(|w| w[0] < w[1]) {
+            return Err(broken());
+        }
+        let mut column = BTreeSet::new();
+        for skip in 0..simplex.len() {
+            let mut face = simplex.clone();
+            face.remove(skip);
+            column.insert(*faces.get(face.as_slice()).ok_or_else(broken)?);
+        }
+        while let Some(&low) = column.last() {
+            let Some(other) = pivots.get(&low) else {
+                pivots.insert(low, column);
+                break;
+            };
+            work = work.saturating_add(other.len());
+            if work > MAX_REDUCTION_WORK {
+                return Err(TopologyError::InvalidParameter(
+                    "complex too large to reduce".into(),
+                ));
+            }
+            for &row in other {
+                if !column.remove(&row) {
+                    column.insert(row);
+                }
+            }
+        }
+    }
+    Ok(pivots.len())
+}
+
+/// Plain dense elimination, kept to check [`boundary_rank`] against.
+#[cfg(test)]
 #[allow(clippy::needless_range_loop)]
 fn compute_rank(matrix: &[Vec<u8>]) -> usize {
     if matrix.is_empty() || matrix[0].is_empty() {
@@ -116,46 +142,88 @@ mod tests {
 
     #[test]
     fn test_betti_single_point() {
-        let sc = SimplicialComplex::new(vec![vec![0]]);
-        let betti = TopologyExtractor::betti_numbers(&sc);
-        assert_eq!(betti, BettiNumbers { b0: 1, b1: 0, b2: 0 });
+        let sc = SimplicialComplex::new(vec![vec![0]]).unwrap();
+        let betti = TopologyExtractor::betti_numbers(&sc).unwrap();
+        assert_eq!(
+            betti,
+            BettiNumbers {
+                b0: 1,
+                b1: 0,
+                b2: 0
+            }
+        );
     }
 
     #[test]
     fn test_betti_two_disconnected_points() {
-        let sc = SimplicialComplex::new(vec![vec![0], vec![1]]);
-        let betti = TopologyExtractor::betti_numbers(&sc);
-        assert_eq!(betti, BettiNumbers { b0: 2, b1: 0, b2: 0 });
+        let sc = SimplicialComplex::new(vec![vec![0], vec![1]]).unwrap();
+        let betti = TopologyExtractor::betti_numbers(&sc).unwrap();
+        assert_eq!(
+            betti,
+            BettiNumbers {
+                b0: 2,
+                b1: 0,
+                b2: 0
+            }
+        );
     }
 
     #[test]
     fn test_betti_line_segment() {
-        let sc = SimplicialComplex::new(vec![vec![0, 1]]);
-        let betti = TopologyExtractor::betti_numbers(&sc);
-        assert_eq!(betti, BettiNumbers { b0: 1, b1: 0, b2: 0 });
+        let sc = SimplicialComplex::new(vec![vec![0, 1]]).unwrap();
+        let betti = TopologyExtractor::betti_numbers(&sc).unwrap();
+        assert_eq!(
+            betti,
+            BettiNumbers {
+                b0: 1,
+                b1: 0,
+                b2: 0
+            }
+        );
     }
 
     #[test]
     fn test_betti_triangle_solid() {
-        let sc = SimplicialComplex::new(vec![vec![0, 1, 2]]);
-        let betti = TopologyExtractor::betti_numbers(&sc);
-        assert_eq!(betti, BettiNumbers { b0: 1, b1: 0, b2: 0 });
+        let sc = SimplicialComplex::new(vec![vec![0, 1, 2]]).unwrap();
+        let betti = TopologyExtractor::betti_numbers(&sc).unwrap();
+        assert_eq!(
+            betti,
+            BettiNumbers {
+                b0: 1,
+                b1: 0,
+                b2: 0
+            }
+        );
     }
 
     #[test]
     fn test_betti_hollow_triangle() {
         // Three edges forming a cycle — has β₁ = 1
-        let sc = SimplicialComplex::new(vec![vec![0, 1], vec![1, 2], vec![0, 2]]);
-        let betti = TopologyExtractor::betti_numbers(&sc);
-        assert_eq!(betti, BettiNumbers { b0: 1, b1: 1, b2: 0 });
+        let sc = SimplicialComplex::new(vec![vec![0, 1], vec![1, 2], vec![0, 2]]).unwrap();
+        let betti = TopologyExtractor::betti_numbers(&sc).unwrap();
+        assert_eq!(
+            betti,
+            BettiNumbers {
+                b0: 1,
+                b1: 1,
+                b2: 0
+            }
+        );
     }
 
     #[test]
     fn test_betti_tetrahedron() {
         // Solid tetrahedron — contractible
-        let sc = SimplicialComplex::new(vec![vec![0, 1, 2, 3]]);
-        let betti = TopologyExtractor::betti_numbers(&sc);
-        assert_eq!(betti, BettiNumbers { b0: 1, b1: 0, b2: 0 });
+        let sc = SimplicialComplex::new(vec![vec![0, 1, 2, 3]]).unwrap();
+        let betti = TopologyExtractor::betti_numbers(&sc).unwrap();
+        assert_eq!(
+            betti,
+            BettiNumbers {
+                b0: 1,
+                b1: 0,
+                b2: 0
+            }
+        );
     }
 
     #[test]
@@ -166,21 +234,37 @@ mod tests {
             vec![0, 1, 3],
             vec![0, 2, 3],
             vec![1, 2, 3],
-        ]);
-        let betti = TopologyExtractor::betti_numbers(&sc);
+        ])
+        .unwrap();
+        let betti = TopologyExtractor::betti_numbers(&sc).unwrap();
         // Hollow tetrahedron is homeomorphic to S²: β₀=1, β₁=0, β₂=1
-        assert_eq!(betti, BettiNumbers { b0: 1, b1: 0, b2: 1 });
+        assert_eq!(
+            betti,
+            BettiNumbers {
+                b0: 1,
+                b1: 0,
+                b2: 1
+            }
+        );
     }
 
     #[test]
     fn test_euler_from_betti() {
-        let betti = BettiNumbers { b0: 1, b1: 1, b2: 0 };
+        let betti = BettiNumbers {
+            b0: 1,
+            b1: 1,
+            b2: 0,
+        };
         assert_eq!(TopologyExtractor::euler_from_betti(&betti), 0);
     }
 
     #[test]
     fn test_euler_sphere() {
-        let betti = BettiNumbers { b0: 1, b1: 0, b2: 1 };
+        let betti = BettiNumbers {
+            b0: 1,
+            b1: 0,
+            b2: 1,
+        };
         assert_eq!(TopologyExtractor::euler_from_betti(&betti), 2);
     }
 
@@ -190,8 +274,8 @@ mod tests {
         use crate::witness::WitnessComplex;
         let data = circle_points(100);
         let wc = WitnessComplex::build(&data, 20, 3, 2).unwrap();
-        let sc = SimplicialComplex::new(wc.simplices);
-        let betti = TopologyExtractor::betti_numbers(&sc);
+        let sc = SimplicialComplex::new(wc.simplices).unwrap();
+        let betti = TopologyExtractor::betti_numbers(&sc).unwrap();
         // Circle should have β₀ = 1, and ideally β₁ ≥ 1
         assert!(
             betti.b0 >= 1,
@@ -230,10 +314,39 @@ mod tests {
             vec![5, 6],
             vec![6, 7],
             vec![4, 7], // second square
-        ]);
+        ])
+        .unwrap();
         // These are disconnected (no shared vertex): β₀=2, β₁=2
-        let betti = TopologyExtractor::betti_numbers(&sc);
+        let betti = TopologyExtractor::betti_numbers(&sc).unwrap();
         assert_eq!(betti.b0, 2);
         assert_eq!(betti.b1, 2);
+    }
+
+    #[test]
+    fn test_betti_matches_dense_elimination_on_random_complexes() {
+        let mut seed = 7u64;
+        let mut below = |n: u64| {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            (seed >> 33) % n
+        };
+        for _ in 0..400 {
+            let simplices: Vec<Vec<usize>> = (0..1 + below(8))
+                .map(|_| {
+                    let mask = 1 + below(127);
+                    let mut s: Vec<usize> = (0..7).filter(|i| mask >> i & 1 == 1).collect();
+                    s.truncate(5);
+                    s
+                })
+                .collect();
+            let sc = SimplicialComplex::new(simplices).unwrap();
+            let rank = |d| compute_rank(&sc.boundary_matrix(d).unwrap());
+            let n = |d| sc.simplices_of_dimension(d).len();
+            let expected = BettiNumbers {
+                b0: n(0) - rank(1),
+                b1: n(1) - rank(1) - rank(2),
+                b2: n(2) - rank(2) - rank(3),
+            };
+            assert_eq!(TopologyExtractor::betti_numbers(&sc).unwrap(), expected);
+        }
     }
 }

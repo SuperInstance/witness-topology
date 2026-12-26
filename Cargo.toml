@@ -1,14 +1,12 @@
 [package]
 name = "witness-topology"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "Topological data analysis for agent behavior verification using witness complexes"
+description = "Nearest-k landmark complexes of point clouds and their Betti numbers"
 license = "MIT"
+readme = "README.md"
 repository = "https://github.com/SuperInstance/witness-topology"
-keywords = ["topology", "tda", "witness-complex", "persistent-homology", "agent"]
-categories = ["mathematics", "science"]
+keywords = ["witness", "topology", "simplicial", "landmark", "reconstruction"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-
-[dev-dependencies]
