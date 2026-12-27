@@ -10,7 +10,7 @@ Or in `Cargo.toml`:
 
 ```toml
 [dependencies]
-witness-topology = "0.2.0"
+witness-topology = "0.2.1"
 ```
 
 Docs: https://docs.rs/witness-topology · crates.io: https://crates.io/crates/witness-topology
@@ -112,6 +112,11 @@ Too large an input is an error.
 - [Repository](https://github.com/SuperInstance/witness-topology)
 - [crates.io](https://crates.io/crates/witness-topology)
 - de Silva & Carlsson (2004), *Topological estimation using witness complexes*
+
+## Related crates
+
+- [topo-merge](https://crates.io/crates/topo-merge) — Topological merging of agent belief states — persistent homology for multi-agent consensus
+- [difftop-rs](https://crates.io/crates/difftop-rs) — Differential topology in Rust — smooth manifolds, tangent bundles, differential forms, Stokes' theorem, degree theory
 
 ## License
 

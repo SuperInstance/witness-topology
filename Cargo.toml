@@ -1,6 +1,6 @@
 [package]
 name = "witness-topology"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "Nearest-k landmark complexes of point clouds and their Betti numbers"
 homepage = "https://crates.io/crates/witness-topology"
