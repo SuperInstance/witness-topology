@@ -1,5 +1,20 @@
 # witness-topology
 
+## Install
+
+```sh
+cargo add witness-topology
+```
+
+Or in `Cargo.toml`:
+
+```toml
+[dependencies]
+witness-topology = "0.2.0"
+```
+
+Docs: https://docs.rs/witness-topology · crates.io: https://crates.io/crates/witness-topology
+
 [![crates.io](https://img.shields.io/crates/v/witness-topology.svg)](https://crates.io/crates/witness-topology)
 [![docs.rs](https://docs.rs/witness-topology/badge.svg)](https://docs.rs/witness-topology)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
